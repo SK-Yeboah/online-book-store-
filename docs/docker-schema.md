@@ -2,6 +2,8 @@
 
 Flyway owns the MySQL schema in **dev**, **Docker**, and **prod**. Hibernate uses `ddl-auto=validate` only — it will not alter MySQL `ENUM` columns.
 
+System design: [architecture.md](./architecture.md). Runbook: [README](../README.md).
+
 Local Prometheus + Grafana: see [monitoring.md](./monitoring.md).  
 Load testing: [load-testing.md](./load-testing.md).  
 Production gate: [production-checklist.md](./production-checklist.md).

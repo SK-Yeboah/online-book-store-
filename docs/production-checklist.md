@@ -2,6 +2,8 @@
 
 Use this before enabling public traffic or flipping `DEPLOY_TO_AWS=true`.
 
+How the system is designed: [architecture.md](./architecture.md). How to run it: [README](../README.md).
+
 ## Code / config (done in-repo)
 
 - [x] Flyway owns schema; prod `ddl-auto=validate`
