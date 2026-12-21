@@ -11,6 +11,8 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
 import org.springframework.web.socket.config.annotation.WebSocketTransportRegistration;
 import org.springframework.beans.factory.annotation.Value;
 import lombok.RequiredArgsConstructor;
+import com.bookstore.security.websocket.BookstoreWebSocketHandlerDecorator;
+import com.bookstore.security.websocket.WebSocketSessionRegistry;
 
 @Configuration
 @ConditionalOnProperty(prefix = "bookstore.websocket", name = "enabled", havingValue = "true")
@@ -21,6 +23,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     private final WebSocketRelayProperties relayProperties;
     private final TrustedOriginProperties trustedOriginProperties;
+    private final WebSocketSessionRegistry sessionRegistry;
 
      //First-message timeout configuration.
      @Value("${bookstore.websocket.first-message-timeout-ms:10000}")
@@ -51,6 +54,12 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     public void configureWebSocketTransport(
             @NonNull WebSocketTransportRegistration registration
     ) {
-        registration.setTimeToFirstMessage(firstMessageTimeoutMs);
+            registration.setTimeToFirstMessage(firstMessageTimeoutMs);
+        registration.addDecoratorFactory(
+            handler -> new BookstoreWebSocketHandlerDecorator(
+                    handler,
+                    sessionRegistry
+            )
+        );
     }
 }

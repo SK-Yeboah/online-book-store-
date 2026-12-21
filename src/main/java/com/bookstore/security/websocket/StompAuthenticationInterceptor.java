@@ -33,6 +33,7 @@ public class StompAuthenticationInterceptor
             "Bearer ";
 
     private final JwtAuthenticationService authenticationService;
+    private final WebSocketSessionRegistry sessionRegistry;
 
     @Override
     public Message<?> preSend(
@@ -68,6 +69,15 @@ public class StompAuthenticationInterceptor
         // Extract, validate and remove the Bearer header.
         String token = extractBearerToken(accessor);
 
+         // Retrieve the server-assigned WebSocket session ID.
+            String sessionId = accessor.getSessionId();
+
+            if (sessionId == null || sessionId.isBlank()) {
+                throw new BadCredentialsException(
+                        "WebSocket session ID is required"
+                );
+            }
+
         // Authenticate using the centralized service.
         JwtAuthenticationResult result =
                 authenticationService.authenticate(token);
@@ -89,8 +99,22 @@ public class StompAuthenticationInterceptor
                         result.userPrincipal().getAuthorities()
                 );
 
-        // Associate authentication with the WebSocket session.
+                // Associate verified authentication details with
+        // the existing physical WebSocket connection.
+        WebSocketSessionMetadata metadata =
+        new WebSocketSessionMetadata(
+                sessionId,
+                userId,
+                result.tokenId(),
+                result.expiresAt()
+        );
+
+        sessionRegistry.authenticate(metadata);
+
+        // Associate authentication with Spring Security.
         accessor.setUser(authentication);
+
+       
 
         log.debug(
                 "WebSocket authentication successful for user {}",

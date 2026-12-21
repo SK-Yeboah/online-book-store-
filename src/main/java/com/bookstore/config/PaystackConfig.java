@@ -15,11 +15,9 @@ public class PaystackConfig {
 
     @Bean
     RestClient payStackRestClient(PaystackProperties properties) {
-        String secretKey = Objects.requireNonNull(
-                properties.getSecretKey(),
+        String secretKey = Objects.requireNonNull(properties.getSecretKey(),
                 "paystack.secret-key must be set when payment.provider=paystack");
-        String baseUrl = Objects.requireNonNull(
-                properties.getBaseUrl(),
+        String baseUrl = Objects.requireNonNull( properties.getBaseUrl(),
                 "paystack.base-url must be set");
 
         return RestClient.builder()
