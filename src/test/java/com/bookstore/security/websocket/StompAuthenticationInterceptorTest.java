@@ -2,6 +2,9 @@ package com.bookstore.security.websocket;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -10,11 +13,17 @@ import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -46,12 +55,15 @@ class StompAuthenticationInterceptorTest {
     private static final String RAW_TOKEN = "raw-access-token";
     private static final String OTHER_RAW_TOKEN = "other-raw-access-token";
     private static final String TOKEN_ID = "token-id-1";
-    private static final Instant EXPIRES_AT = Instant.parse("2026-12-21T12:00:00Z");
+    private static final Instant EXPIRES_AT = Instant.now().plusSeconds(900);
     private static final long USER_ID = 42L;
     private static final long OTHER_USER_ID = 99L;
 
     @Mock
     private JwtAuthenticationService authenticationService;
+
+    @Mock
+    private WebSocketSessionRegistry sessionRegistry;
 
     @Mock
     private MessageChannel channel;
@@ -60,12 +72,35 @@ class StompAuthenticationInterceptorTest {
 
     @BeforeEach
     void setUp() {
-        interceptor = new StompAuthenticationInterceptor(authenticationService);
+        interceptor = new StompAuthenticationInterceptor(authenticationService, sessionRegistry);
     }
 
     @Nested
     @DisplayName("successful authentication")
     class SuccessfulAuthentication {
+
+        @ParameterizedTest
+        @EnumSource(value = StompCommand.class, names = {"CONNECT", "STOMP"})
+        void associatesVerifiedMetadataBeforeAssigningIdentity(StompCommand command) {
+            stubSuccessfulAuthentication(RAW_TOKEN, principal(USER_ID, "alice", User.Role.ROLE_USER));
+            StompHeaderAccessor accessor = mutableConnectAccessor(command);
+            accessor.setSessionId("server-session");
+            accessor.setNativeHeader(AUTHORIZATION, "Bearer " + RAW_TOKEN);
+            accessor.setNativeHeader("session", "client-supplied");
+            accessor.setNativeHeader("user-id", Long.toString(OTHER_USER_ID));
+            doAnswer(invocation -> {
+                assertThat(accessor.getUser()).as("identity before association completes").isNull();
+                return null;
+            }).when(sessionRegistry).authenticate(any());
+
+            Message<?> result = interceptor.preSend(message(accessor), channel);
+
+            var metadata = ArgumentCaptor.forClass(WebSocketSessionMetadata.class);
+            verify(sessionRegistry, times(1)).authenticate(metadata.capture());
+            assertThat(metadata.getValue()).isEqualTo(
+                    new WebSocketSessionMetadata("server-session", USER_ID, TOKEN_ID, EXPIRES_AT));
+            assertAuthenticated(result, USER_ID, "ROLE_USER");
+        }
 
         @Test
         @DisplayName("valid CONNECT frame authenticates successfully")
@@ -185,13 +220,18 @@ class StompAuthenticationInterceptorTest {
         @DisplayName("two authenticated customers receive independent principals")
         void twoCustomers_receiveIndependentPrincipals() {
             stubSuccessfulAuthentication(RAW_TOKEN, principal(USER_ID, "alice", User.Role.ROLE_USER));
-            stubSuccessfulAuthentication(OTHER_RAW_TOKEN, principal(OTHER_USER_ID, "bob", User.Role.ROLE_USER));
+            when(authenticationService.authenticate(OTHER_RAW_TOKEN)).thenReturn(new JwtAuthenticationResult(
+                    principal(OTHER_USER_ID, "bob", User.Role.ROLE_USER), "token-id-2", EXPIRES_AT));
+            StompHeaderAccessor other = mutableConnectAccessor(StompCommand.CONNECT);
+            other.setSessionId("session-2");
+            other.setNativeHeader(AUTHORIZATION, "Bearer " + OTHER_RAW_TOKEN);
 
             Message<?> first = interceptor.preSend(
                     connectMessage(StompCommand.CONNECT, "Bearer " + RAW_TOKEN), channel);
-            Message<?> second = interceptor.preSend(
-                    connectMessage(StompCommand.CONNECT, "Bearer " + OTHER_RAW_TOKEN), channel);
+            Message<?> second = interceptor.preSend(message(other), channel);
 
+            verify(sessionRegistry).authenticate(new WebSocketSessionMetadata("session-1", USER_ID, TOKEN_ID, EXPIRES_AT));
+            verify(sessionRegistry).authenticate(new WebSocketSessionMetadata("session-2", OTHER_USER_ID, "token-id-2", EXPIRES_AT));
             WebSocketPrincipal firstPrincipal = (WebSocketPrincipal) authentication(first).getPrincipal();
             WebSocketPrincipal secondPrincipal = (WebSocketPrincipal) authentication(second).getPrincipal();
             assertThat(firstPrincipal.userId()).isEqualTo(USER_ID);
@@ -203,6 +243,23 @@ class StompAuthenticationInterceptorTest {
     @Nested
     @DisplayName("invalid CONNECT frames")
     class InvalidConnectFrames {
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {"  ", "\t"})
+        void missingOrBlankServerSessionId_isRejectedBeforeJwtVerification(String sessionId) {
+            StompHeaderAccessor accessor = mutableConnectAccessor(StompCommand.CONNECT);
+            accessor.setSessionId(sessionId);
+            accessor.setNativeHeader("session", "client-supplied");
+            accessor.setNativeHeader(AUTHORIZATION, "Bearer " + RAW_TOKEN);
+            Message<byte[]> message = message(accessor);
+
+            assertThatThrownBy(() -> interceptor.preSend(message, channel))
+                    .isInstanceOf(BadCredentialsException.class)
+                    .hasMessage("WebSocket session ID is required");
+            assertThat(accessor.getUser()).isNull();
+            verifyNoInteractions(authenticationService, sessionRegistry);
+        }
 
         @Test
         @DisplayName("CONNECT with a missing STOMP accessor is rejected")
@@ -217,7 +274,7 @@ class StompAuthenticationInterceptorTest {
             assertThatThrownBy(() -> interceptor.preSend(message, channel))
                     .isInstanceOf(BadCredentialsException.class)
                     .hasMessage("Invalid STOMP connection frame");
-            verifyNoInteractions(authenticationService);
+            verifyNoInteractions(authenticationService, sessionRegistry);
         }
 
         @Test
@@ -231,13 +288,18 @@ class StompAuthenticationInterceptorTest {
             assertThatThrownBy(() -> interceptor.preSend(message, channel))
                     .isInstanceOf(BadCredentialsException.class)
                     .hasMessage("Invalid STOMP connection frame");
-            verifyNoInteractions(authenticationService);
+            verifyNoInteractions(authenticationService, sessionRegistry);
         }
     }
 
     @Nested
     @DisplayName("rejected credentials")
     class RejectedCredentials {
+
+        @AfterEach
+        void rejectedCredentialsNeverAssociateMetadata() {
+            verifyNoInteractions(sessionRegistry);
+        }
 
         @Test
         @DisplayName("missing Authorization header is rejected")
@@ -348,6 +410,20 @@ class StompAuthenticationInterceptorTest {
     class PropagatedFailures {
 
         @Test
+        void registryFailurePropagatesWithoutAssigningIdentity() {
+            stubSuccessfulAuthentication(RAW_TOKEN, principal(USER_ID, "alice", User.Role.ROLE_USER));
+            Message<byte[]> message = connectMessage(StompCommand.CONNECT, "Bearer " + RAW_TOKEN);
+            var failure = new IllegalStateException("WebSocket session is unavailable");
+            doThrow(failure).when(sessionRegistry).authenticate(any());
+
+            assertThatThrownBy(() -> interceptor.preSend(message, channel)).isSameAs(failure);
+            verify(authenticationService).authenticate(RAW_TOKEN);
+            verify(sessionRegistry).authenticate(new WebSocketSessionMetadata("session-1", USER_ID, TOKEN_ID, EXPIRES_AT));
+            assertThat(mutableAccessor(message).getUser()).isNull();
+            assertThat(mutableAccessor(message).getFirstNativeHeader(AUTHORIZATION)).isNull();
+        }
+
+        @Test
         @DisplayName("infrastructure failures propagate")
         void infrastructureFailure_propagates() {
             when(authenticationService.authenticate(RAW_TOKEN))
@@ -358,6 +434,7 @@ class StompAuthenticationInterceptorTest {
                     .isInstanceOf(DataAccessResourceFailureException.class)
                     .hasMessage("Blacklist store unavailable");
             verify(authenticationService, times(1)).authenticate(RAW_TOKEN);
+            verifyNoInteractions(sessionRegistry);
         }
     }
 
@@ -365,18 +442,28 @@ class StompAuthenticationInterceptorTest {
     @DisplayName("frames that skip authentication")
     class SkippedAuthentication {
 
-        @Test
+        @ParameterizedTest
+        @EnumSource(value = StompCommand.class, names = {"SEND", "SUBSCRIBE", "UNSUBSCRIBE", "DISCONNECT"})
         @DisplayName("non-CONNECT frames bypass authentication")
-        void nonConnectFrame_bypassesAuthentication() {
-            StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SEND);
+        void nonConnectFrame_bypassesAuthentication(StompCommand command) {
+            StompHeaderAccessor accessor = StompHeaderAccessor.create(command);
             accessor.setLeaveMutable(true);
+            accessor.setSessionId("session-1");
             accessor.setNativeHeader(AUTHORIZATION, "Bearer " + RAW_TOKEN);
-            accessor.setDestination("/app/orders");
+            if (command == StompCommand.SEND) {
+                accessor.setDestination("/app/orders");
+            }
+            if (command == StompCommand.SUBSCRIBE) {
+                accessor.setDestination("/user/exchange/amq.direct/notifications");
+            }
+            if (command == StompCommand.SUBSCRIBE || command == StompCommand.UNSUBSCRIBE) {
+                accessor.setSubscriptionId("sub-1");
+            }
             Message<byte[]> message = message(accessor);
 
             Message<?> result = interceptor.preSend(message, channel);
 
-            verifyNoInteractions(authenticationService);
+            verifyNoInteractions(authenticationService, sessionRegistry);
             assertThat(result).isSameAs(message);
             assertThat(mutableAccessor(result).getUser()).isNull();
             assertThat(mutableAccessor(result).getFirstNativeHeader(AUTHORIZATION))

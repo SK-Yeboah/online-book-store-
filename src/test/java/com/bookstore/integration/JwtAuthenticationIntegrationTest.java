@@ -7,16 +7,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.time.Instant;
-import java.util.Date;
-import java.util.HexFormat;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-
-import javax.crypto.SecretKey;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -41,10 +36,6 @@ import com.bookstore.service.NotificationService;
 import com.bookstore.support.TestDatabaseCleaner;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
-import io.jsonwebtoken.security.Keys;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -132,7 +123,7 @@ class JwtAuthenticationIntegrationTest {
         void expiredToken() throws Exception {
             String username = unique("expired");
             register(username, username + "@example.com");
-            String expired = expiredAccessToken(username);
+            String expired = JwtTestTokens.expired(username, jwtSecret);
 
             mockMvc.perform(get(NOTIFICATIONS).header("Authorization", "Bearer " + expired))
                     .andExpect(status().isUnauthorized());
@@ -310,17 +301,6 @@ class JwtAuthenticationIntegrationTest {
         return notificationService.createNotification(
                 new NotificationRequest(title, "Message for " + title, NotificationType.ORDER_PLACED, referenceId),
                 recipient);
-    }
-
-    private String expiredAccessToken(String username) {
-        SecretKey key = Keys.hmacShaKeyFor(HexFormat.of().parseHex(jwtSecret));
-        return Jwts.builder()
-                .setSubject(username)
-                .setId(UUID.randomUUID().toString())
-                .setIssuedAt(Date.from(Instant.now().minusSeconds(120)))
-                .setExpiration(Date.from(Instant.now().minusSeconds(30)))
-                .signWith(key, SignatureAlgorithm.HS256)
-                .compact();
     }
 
     private Callable<MvcResult> readNotifications(String accessToken) {

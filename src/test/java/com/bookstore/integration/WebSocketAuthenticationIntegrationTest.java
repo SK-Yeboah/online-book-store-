@@ -4,11 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.time.Instant;
-import java.util.Date;
-import java.util.HexFormat;
-import java.util.UUID;
-
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -21,10 +16,7 @@ import com.bookstore.dto.response.JwtResponse;
 import com.bookstore.exception.RevokedTokenException;
 
 import io.jsonwebtoken.ExpiredJwtException;
-import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.MalformedJwtException;
-import io.jsonwebtoken.SignatureAlgorithm;
-import io.jsonwebtoken.security.Keys;
 import io.jsonwebtoken.security.SignatureException;
 
 class WebSocketAuthenticationIntegrationTest extends AbstractWebSocketIntegrationTest {
@@ -85,10 +77,8 @@ class WebSocketAuthenticationIntegrationTest extends AbstractWebSocketIntegratio
             Runnable attempt = switch (reason) {
                 case MISSING -> rejected::connectWithoutCredentials;
                 case MALFORMED -> () -> rejected.connect("not-a-jwt");
-                case EXPIRED, WRONG_SIGNATURE -> {
-                    String token = signedToken(customer, reason == Rejection.EXPIRED);
-                    yield () -> rejected.connect(token);
-                }
+                case EXPIRED -> () -> rejected.connect(JwtTestTokens.expired(customer.user().getUsername(), jwtSecret));
+                case WRONG_SIGNATURE -> () -> rejected.connect(JwtTestTokens.wrongSignature(customer.user().getUsername()));
                 case REVOKED -> {
                     var login = loginAgain(customer);
                     try (var beforeLogout = device()) {
@@ -122,13 +112,4 @@ class WebSocketAuthenticationIntegrationTest extends AbstractWebSocketIntegratio
         }
     }
 
-    private String signedToken(AuthenticatedUser customer, boolean expired) {
-        Instant now = Instant.now();
-        var key = expired ? Keys.hmacShaKeyFor(HexFormat.of().parseHex(jwtSecret))
-                : Keys.secretKeyFor(SignatureAlgorithm.HS256);
-        return Jwts.builder().setSubject(customer.user().getUsername()).setId(UUID.randomUUID().toString())
-                .setIssuedAt(Date.from(now.minusSeconds(120)))
-                .setExpiration(Date.from(expired ? now.minusSeconds(30) : now.plusSeconds(300)))
-                .signWith(key, SignatureAlgorithm.HS256).compact();
-    }
 }

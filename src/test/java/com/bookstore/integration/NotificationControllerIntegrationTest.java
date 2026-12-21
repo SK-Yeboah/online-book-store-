@@ -3,9 +3,6 @@ package com.bookstore.integration;
 import com.bookstore.enums.NotificationType;
 import com.bookstore.security.Jwtutil;
 import com.bookstore.security.TokenBlacklist;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
-import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -14,12 +11,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 
-import javax.crypto.SecretKey;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Date;
-import java.util.HexFormat;
-import java.util.UUID;
 
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.nullValue;
@@ -72,14 +65,7 @@ class NotificationControllerIntegrationTest extends AbstractNotificationMySqlTes
         @Test
         @DisplayName("rejects an expired token")
         void rejectsExpiredToken() throws Exception {
-            SecretKey key = Keys.hmacShaKeyFor(HexFormat.of().parseHex(jwtSecret));
-            String expired = Jwts.builder()
-                    .setSubject(userA.user().getUsername())
-                    .setId(UUID.randomUUID().toString())
-                    .setIssuedAt(Date.from(Instant.now().minusSeconds(120)))
-                    .setExpiration(Date.from(Instant.now().minusSeconds(30)))
-                    .signWith(key, SignatureAlgorithm.HS256)
-                    .compact();
+            String expired = JwtTestTokens.expired(userA.user().getUsername(), jwtSecret);
 
             mockMvc.perform(get(BASE).header("Authorization", bearer(expired)))
                     .andExpect(status().isUnauthorized());

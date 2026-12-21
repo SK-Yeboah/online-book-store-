@@ -10,6 +10,7 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.env.Environment;
+import org.springframework.core.env.StandardEnvironment;
 import org.springframework.mock.env.MockEnvironment;
 
 import com.bookstore.BookstoreApplication;
@@ -17,7 +18,10 @@ import com.bookstore.BookstoreApplication;
 @DisplayName("Profile configuration")
 class ProfileConfigurationTest {
 
+    // Use only the profiles selected by each test, not CI's SPRING_PROFILES_ACTIVE=test.
     private final ApplicationContextRunner configRunner = new ApplicationContextRunner()
+            .withInitializer(context -> context.getEnvironment().getPropertySources()
+                    .remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME))
             .withInitializer(new ConfigDataApplicationContextInitializer());
 
     @Test
@@ -25,6 +29,7 @@ class ProfileConfigurationTest {
     void sharedConfigurationBinding() {
         configRunner.run(context -> {
             Environment environment = context.getEnvironment();
+            assertThat(environment.getActiveProfiles()).isEmpty();
             assertThat(environment.getProperty("spring.application.name")).isEqualTo("online-book-store");
             assertThat(environment.getProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("validate");
             assertThat(environment.getProperty("bookstore.websocket.enabled")).isEqualTo("false");
@@ -132,7 +137,10 @@ class ProfileConfigurationTest {
     @Test
     @DisplayName("starting the application with no profile fails before business beans load")
     void missingProfileFailsApplicationStartup() {
+        var environment = new StandardEnvironment();
+        environment.getPropertySources().remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> new SpringApplicationBuilder(BookstoreApplication.class)
+                .environment(environment)
                 .web(WebApplicationType.NONE)
                 .run())
                 .hasStackTraceContaining("No profile is active by default");

@@ -2,6 +2,8 @@ package com.bookstore.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
@@ -47,6 +49,8 @@ import com.bookstore.security.JwtAuthenticationService;
 import com.bookstore.security.UserPrincipal;
 import com.bookstore.security.websocket.StompAuthenticationInterceptor;
 import com.bookstore.security.websocket.WebSocketPrincipal;
+import com.bookstore.security.websocket.WebSocketSessionMetadata;
+import com.bookstore.security.websocket.WebSocketSessionRegistry;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("WebSocketSecurityConfig")
@@ -55,12 +59,15 @@ class WebSocketSecurityConfigTest {
     private static final String NOTIFICATIONS = "/user/exchange/amq.direct/notifications";
     private static final String RAW_TOKEN = "raw-access-token";
     private static final String TOKEN_ID = "token-id-1";
-    private static final Instant EXPIRES_AT = Instant.parse("2026-12-21T12:00:00Z");
+    private static final Instant EXPIRES_AT = Instant.now().plusSeconds(900);
     private static final long USER_ID = 3L;
     private static final long OTHER_USER_ID = 4L;
 
     @Mock
     private JwtAuthenticationService authenticationService;
+
+    @Mock
+    private WebSocketSessionRegistry sessionRegistry;
 
     @Mock
     private MessageChannel channel;
@@ -74,7 +81,7 @@ class WebSocketSecurityConfigTest {
         SecurityContextHolder.clearContext();
 
         StompAuthenticationInterceptor authenticationInterceptor =
-                new StompAuthenticationInterceptor(authenticationService);
+                new StompAuthenticationInterceptor(authenticationService, sessionRegistry);
         WebSocketAuthenticationConfig authenticationConfig =
                 new WebSocketAuthenticationConfig(authenticationInterceptor);
         WebSocketSecurityConfig securityConfig = new WebSocketSecurityConfig();
@@ -108,6 +115,8 @@ class WebSocketSecurityConfigTest {
 
             assertThat(result).isSameAs(message);
             assertThat(mutableStompAccessor(result).getUser()).isInstanceOf(Authentication.class);
+            verify(sessionRegistry).authenticate(
+                    new WebSocketSessionMetadata("session-1", USER_ID, TOKEN_ID, EXPIRES_AT));
         }
 
         @Test
@@ -117,6 +126,7 @@ class WebSocketSecurityConfigTest {
 
             assertThatThrownBy(() -> process(inboundChain, message))
                     .isInstanceOf(BadCredentialsException.class);
+            verifyNoInteractions(authenticationService, sessionRegistry);
         }
 
         @Test
