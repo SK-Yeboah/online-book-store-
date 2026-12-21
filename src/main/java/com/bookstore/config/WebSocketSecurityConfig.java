@@ -16,6 +16,7 @@ import org.springframework.security.messaging.access.intercept.AuthorizationChan
 import org.springframework.security.messaging.context.SecurityContextChannelInterceptor;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
 
+import com.bookstore.security.websocket.StompSubscriptionHeaderInterceptor;
 import com.bookstore.security.websocket.WebSocketPrincipal;
 
 /**
@@ -45,7 +46,8 @@ public class WebSocketSecurityConfig implements WebSocketMessageBrokerConfigurer
                 );
         registration.interceptors(
                     new SecurityContextChannelInterceptor(),
-                    authorizationInterceptor
+                    authorizationInterceptor,
+                    new StompSubscriptionHeaderInterceptor()
             );
     }
 

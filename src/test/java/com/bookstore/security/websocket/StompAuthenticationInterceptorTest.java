@@ -20,6 +20,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
+import org.springframework.messaging.simp.SimpMessageType;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.MessageBuilder;
@@ -195,6 +197,41 @@ class StompAuthenticationInterceptorTest {
             assertThat(firstPrincipal.userId()).isEqualTo(USER_ID);
             assertThat(secondPrincipal.userId()).isEqualTo(OTHER_USER_ID);
             assertThat(firstPrincipal).isNotEqualTo(secondPrincipal);
+        }
+    }
+
+    @Nested
+    @DisplayName("invalid CONNECT frames")
+    class InvalidConnectFrames {
+
+        @Test
+        @DisplayName("CONNECT with a missing STOMP accessor is rejected")
+        void missingStompAccessor_isRejected() {
+            SimpMessageHeaderAccessor accessor = SimpMessageHeaderAccessor.create(SimpMessageType.CONNECT);
+            accessor.setLeaveMutable(true);
+            accessor.setSessionId("session-1");
+            accessor.setNativeHeader(AUTHORIZATION, "Bearer " + RAW_TOKEN);
+            Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+            assertThat(MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class)).isNull();
+            assertThatThrownBy(() -> interceptor.preSend(message, channel))
+                    .isInstanceOf(BadCredentialsException.class)
+                    .hasMessage("Invalid STOMP connection frame");
+            verifyNoInteractions(authenticationService);
+        }
+
+        @Test
+        @DisplayName("CONNECT with immutable headers is rejected")
+        void immutableConnectHeaders_areRejected() {
+            StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.CONNECT);
+            accessor.setSessionId("session-1");
+            accessor.setNativeHeader(AUTHORIZATION, "Bearer " + RAW_TOKEN);
+            Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+            assertThatThrownBy(() -> interceptor.preSend(message, channel))
+                    .isInstanceOf(BadCredentialsException.class)
+                    .hasMessage("Invalid STOMP connection frame");
+            verifyNoInteractions(authenticationService);
         }
     }
 

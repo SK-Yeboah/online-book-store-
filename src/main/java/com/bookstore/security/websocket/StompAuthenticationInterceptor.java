@@ -12,6 +12,7 @@ import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.stereotype.Component;
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 
 import com.bookstore.security.JwtAuthenticationResult;
 import com.bookstore.security.JwtAuthenticationService;
@@ -46,11 +47,23 @@ public class StompAuthenticationInterceptor
                         StompHeaderAccessor.class
                 );
 
+
+        SimpMessageType messageType = SimpMessageHeaderAccessor.getMessageType(message.getHeaders());
+
         // Authenticate only connection establishment frames.
-        if (accessor == null
-                || accessor.getMessageType() != SimpMessageType.CONNECT) {
+        if (messageType != SimpMessageType.CONNECT) {
             return message;
         }
+
+
+        // Reject missing or immutable STOMP headers.
+        if (accessor == null || !accessor.isMutable()) {
+            throw new BadCredentialsException(
+                    "Invalid STOMP connection frame"
+            );
+        }
+
+
 
         // Extract, validate and remove the Bearer header.
         String token = extractBearerToken(accessor);

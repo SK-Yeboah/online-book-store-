@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -66,6 +67,7 @@ class WebSocketSecurityConfigTest {
 
     private List<ChannelInterceptor> securityChain;
     private List<ChannelInterceptor> inboundChain;
+    private final AtomicInteger subscriptionIds = new AtomicInteger();
 
     @BeforeEach
     void setUp() {
@@ -347,25 +349,27 @@ class WebSocketSecurityConfigTest {
         }
 
         @Test
-        @DisplayName("inbound chain registers authentication, security context, then authorization")
+        @DisplayName("inbound chain registers authentication, security context, authorization, then subscription headers")
         void inboundChain_registersExpectedInterceptorOrder() {
             assertThat(inboundChain)
                     .extracting(interceptor -> interceptor.getClass().getName())
                     .containsExactly(
                             StompAuthenticationInterceptor.class.getName(),
                             "org.springframework.security.messaging.context.SecurityContextChannelInterceptor",
-                            "org.springframework.security.messaging.access.intercept.AuthorizationChannelInterceptor"
+                            "org.springframework.security.messaging.access.intercept.AuthorizationChannelInterceptor",
+                            "com.bookstore.security.websocket.StompSubscriptionHeaderInterceptor"
                     );
         }
 
         @Test
-        @DisplayName("security config registers the real security context and authorization interceptors")
+        @DisplayName("security config registers the real security context, authorization, and subscription interceptors")
         void securityConfig_registersRealSecurityInterceptors() {
             assertThat(securityChain)
                     .extracting(interceptor -> interceptor.getClass().getName())
                     .containsExactly(
                             "org.springframework.security.messaging.context.SecurityContextChannelInterceptor",
-                            "org.springframework.security.messaging.access.intercept.AuthorizationChannelInterceptor"
+                            "org.springframework.security.messaging.access.intercept.AuthorizationChannelInterceptor",
+                            "com.bookstore.security.websocket.StompSubscriptionHeaderInterceptor"
                     );
         }
     }
@@ -419,7 +423,17 @@ class WebSocketSecurityConfigTest {
     }
 
     private Message<byte[]> subscribeMessage(String destination, Authentication authentication) {
-        return commandMessage(StompCommand.SUBSCRIBE, destination, authentication);
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+        accessor.setLeaveMutable(true);
+        accessor.setSessionId("session-1");
+        accessor.setSubscriptionId("sub-" + subscriptionIds.incrementAndGet());
+        if (destination != null) {
+            accessor.setDestination(destination);
+        }
+        if (authentication != null) {
+            accessor.setUser(authentication);
+        }
+        return stompMessage(accessor);
     }
 
     private Message<byte[]> sendMessage(String destination, Authentication authentication) {
