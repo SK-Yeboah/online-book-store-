@@ -260,7 +260,7 @@ class NotificationConcurrencyIntegrationTest extends AbstractNotificationMySqlTe
             Notification stored = readCommitted(em -> em.find(Notification.class, created.id()));
             assertThat(stored.isRead()).isTrue();
             assertThat(stored.getReadAt()).isNotNull();
-            assertThat(timestamps).contains(stored.getReadAt());
+            assertThat(timestamps).containsExactly(stored.getReadAt(), stored.getReadAt());
         } finally {
             pool.shutdownNow();
             assertThat(pool.awaitTermination(5, TimeUnit.SECONDS)).isTrue();

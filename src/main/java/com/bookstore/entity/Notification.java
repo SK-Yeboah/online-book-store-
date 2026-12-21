@@ -1,6 +1,7 @@
 package com.bookstore.entity;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 import com.bookstore.enums.NotificationType;
 import com.bookstore.enums.ReferenceType;
@@ -126,9 +127,15 @@ public class Notification extends BaseEntity{
     }
     
     public void markAsRead() {
-       if(!isRead()) {
-        this.readAt = Instant.now();
-       }
+        markAsRead(Instant.now());
+    }
+
+    void markAsRead(Instant at) {
+        if (!isRead()) {
+            // The initial response is built before flush. Store only DATETIME(6) precision
+            // so it and subsequent reads expose exactly the same instant.
+            this.readAt = at.truncatedTo(ChronoUnit.MICROS);
+        }
     }
     
     public ReferenceType getReferenceType() {

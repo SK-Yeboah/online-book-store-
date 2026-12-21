@@ -35,6 +35,7 @@ import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 
@@ -586,14 +587,15 @@ class NotificationServiceTest {
             Notification notification = persisted(NotificationType.ORDER_DELIVERED, "order-9");
             when(notificationRepository.findByIdAndRecipientId(NOTIFICATION_ID, RECIPIENT_ID))
                     .thenReturn(Optional.of(notification));
-            Instant before = Instant.now();
+            Instant before = Instant.now().truncatedTo(ChronoUnit.MICROS);
 
             NotificationResponse response = notificationService.markAsRead(RECIPIENT_ID, NOTIFICATION_ID);
 
-            Instant after = Instant.now();
+            Instant after = Instant.now().truncatedTo(ChronoUnit.MICROS);
             assertThat(response.id()).isEqualTo(NOTIFICATION_ID);
             assertThat(response.read()).isTrue();
             assertThat(response.readAt()).isBetween(before, after);
+            assertThat(response.readAt()).isEqualTo(response.readAt().truncatedTo(ChronoUnit.MICROS));
             assertThat(response.title()).isEqualTo("Title");
             assertThat(response.type()).isEqualTo(NotificationType.ORDER_DELIVERED);
             assertThat(response.referenceType()).isEqualTo(ReferenceType.ORDER);

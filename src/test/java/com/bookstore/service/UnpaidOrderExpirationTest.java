@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.LocalDateTime;
 import java.util.Objects;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.transaction.AfterTransaction;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -58,7 +60,6 @@ class UnpaidOrderExpirationTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        mockPaymentProvider.resetConfirmBehavior();
         registerUser();
         Book book = bookRepository.save(new Book(
                 "Expire Book", "Author", "Fiction", "978-0000000199",
@@ -66,6 +67,18 @@ class UnpaidOrderExpirationTest {
         bookId = book.getId();
         initialStock = book.getStockQuantity();
         orderId = checkout();
+    }
+
+    @AfterEach
+    void restorePaymentProvider() {
+        // Database rollback cannot restore this singleton in the cached Spring context.
+        mockPaymentProvider.resetConfirmBehavior();
+    }
+
+    @AfterTransaction
+    void nextPaymentStartsWithAHealthyProvider() {
+        // Check after teardown, including when the outage scenario is the last test.
+        assertThat(mockPaymentProvider.confirmPayment("next-order")).isTrue();
     }
 
     @Test

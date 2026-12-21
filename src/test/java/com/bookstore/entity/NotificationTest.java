@@ -2,15 +2,18 @@ package com.bookstore.entity;
 
 import com.bookstore.enums.NotificationType;
 import com.bookstore.enums.ReferenceType;
+import com.bookstore.dto.response.NotificationResponse;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -202,13 +205,32 @@ class NotificationTest {
         void markAsReadMovesUnreadToRead() {
             Notification notification = notification(
                     "Title", "body", NotificationType.ORDER_SHIPPED, "order-7", recipient);
-            Instant before = Instant.now();
+            Instant before = Instant.now().truncatedTo(ChronoUnit.MICROS);
 
             notification.markAsRead();
 
-            Instant after = Instant.now();
+            Instant after = Instant.now().truncatedTo(ChronoUnit.MICROS);
             assertThat(notification.isRead()).isTrue();
             assertThat(notification.getReadAt()).isBetween(before, after);
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+                "2026-12-21T18:05:08.277785591Z, 2026-12-21T18:05:08.277785Z",
+                "2026-12-21T18:04:51.426936215Z, 2026-12-21T18:04:51.426936Z",
+                "2026-12-21T18:05:08.999999999Z, 2026-12-21T18:05:08.999999Z"
+        })
+        @DisplayName("first response and replays retain the same microsecond for nanosecond inputs")
+        void readTimestampMatchesStoragePrecision(Instant nanoseconds, Instant expected) {
+            Notification notification = notification(
+                    "Title", "body", NotificationType.ORDER_SHIPPED, "order-7", recipient);
+
+            notification.markAsRead(nanoseconds);
+            assertThat(notification.getReadAt()).isEqualTo(expected);
+            assertThat(NotificationResponse.from(notification).readAt()).isEqualTo(expected);
+
+            notification.markAsRead(nanoseconds.plusSeconds(1));
+            assertThat(NotificationResponse.from(notification).readAt()).isEqualTo(expected);
         }
 
         @Test

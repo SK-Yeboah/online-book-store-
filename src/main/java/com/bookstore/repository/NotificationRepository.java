@@ -6,11 +6,14 @@ import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.bookstore.entity.Notification;
+
+import jakarta.persistence.LockModeType;
 
 public interface NotificationRepository extends JpaRepository<Notification, Long>, NotificationRepositoryCustom {
 
@@ -32,8 +35,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
             Long recipientId
     );
 
-    // Retrieves a specific notification by its id and the recipient id
-    // Optional is a class that contains the notification if it exists, otherwise it contains null
+    // Serialize mark-as-read for this row so a concurrent request sees the first readAt.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Notification> findByIdAndRecipientId(
             Long id,
             Long recipientId
