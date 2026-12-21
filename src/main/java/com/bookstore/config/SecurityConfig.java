@@ -30,7 +30,6 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 
 import org.springframework.http.HttpMethod;
 
-// import com.bookstore.service.UserDetailsService;
 import java.util.List;
 
 import lombok.RequiredArgsConstructor;
@@ -45,22 +44,21 @@ public class SecurityConfig {
     private final UserDetailsService userDetailsService;
     private final JwtFilter jwtFilter;
 
+    private final TrustedOriginProperties trustedOriginProperties;
+
     @Value("${security.password-encoder.strength:12}")
     private int passwordEncoderStrength;
-
-    @Value("${cors.allowed-origins:http://localhost:3000,http://localhost:5173}")
-    private List<String> allowedOrigins;
 
     /**
      * When true (local/dev), Prometheus can scrape without a JWT.
      * Prod sets this false — scrape via private network with an ADMIN token, or keep
      * the metrics port off the public load balancer.
      */
-    @Value("${security.actuator.prometheus-public:true}")
+    @Value("${security.actuator.prometheus-public:false}")
     private boolean prometheusPublic;
 
     /** Swagger/OpenAPI UI — disable in production. */
-    @Value("${security.swagger-public:true}")
+    @Value("${security.swagger-public:false}")
     private boolean swaggerPublic;
 
     @Bean
@@ -70,8 +68,8 @@ public class SecurityConfig {
 
     @Bean
     public DaoAuthenticationProvider authenticationProvider(){
-        DaoAuthenticationProvider provider = new DaoAuthenticationProvider();
-        provider.setUserDetailsService(userDetailsService);
+        DaoAuthenticationProvider provider =
+        new DaoAuthenticationProvider(userDetailsService);
         provider.setPasswordEncoder(passwordEncoder());
         return provider;
     }
@@ -88,6 +86,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> {
                 var chain = auth
                     .requestMatchers("/api/auth/register", "/api/auth/login", "/api/auth/refresh").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/ws/**").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/books/**").permitAll()
                     .requestMatchers("/actuator/health", "/actuator/info").permitAll();
 
@@ -132,7 +131,7 @@ public class SecurityConfig {
 
     private CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(allowedOrigins);
+        config.setAllowedOrigins(trustedOriginProperties.getAllowedOrigins());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setExposedHeaders(List.of("Authorization"));
         config.setAllowedHeaders(List.of(

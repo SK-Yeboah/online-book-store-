@@ -21,7 +21,7 @@ payment_provider = "mock"
 # payment_callback_url   = "https://your-frontend/payment/callback"
 # payment_webhook_secret = "unused-for-paystack-sig"  # still injected; Paystack uses HMAC
 
-cors_allowed_origins = "*"
+cors_allowed_origins = "https://app.example.com"
 
 rate_limit_capacity = 60
 rate_limit_refill   = 60

@@ -36,6 +36,7 @@ public enum ErrorCode {
     CART_ITEM_NOT_FOUND,
     ORDER_NOT_FOUND,
     PAYMENT_NOT_FOUND,
+    NOTIFICATION_NOT_FOUND,
 
     // ── Duplicate ─────────────────────────────────────────────────
     DUPLICATE_USERNAME,

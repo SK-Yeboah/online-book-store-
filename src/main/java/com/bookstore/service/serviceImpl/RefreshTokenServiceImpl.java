@@ -67,11 +67,16 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
     // when the entity was loaded in a different (now-closed) Hibernate session.
     @Transactional
     public RefreshToken rotateRefreshToken(RefreshToken oldToken){
-        RefreshToken managed = refreshTokenRepository.findByToken(oldToken.getToken())
+        RefreshToken managed = refreshTokenRepository.findByTokenWithUser(oldToken.getToken())
                 .orElseThrow(() -> new InvalidTokenException("Token not found during rotation"));
         managed.setUsed(true);
         refreshTokenRepository.save(managed);
-        return createRefreshToken(managed.getUser());
+        User user = managed.getUser();
+        RefreshToken created = createRefreshToken(user);
+        // Detached callers (UserService.refresh) need username/role without an open session.
+        created.getUser().getUsername();
+        created.getUser().getRole();
+        return created;
     }
 
     // Revoke single token

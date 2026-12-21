@@ -1,6 +1,7 @@
 package com.bookstore.service.serviceImpl;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -231,7 +232,7 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     @Transactional
     public int expireStalePendingOrders() {
-        LocalDateTime cutoff = LocalDateTime.now().minusMinutes(paymentProperties.getIntentTtlMinutes());
+        Instant cutoff = Instant.now().minus(paymentProperties.getIntentTtlMinutes(), ChronoUnit.MINUTES);
         Pageable limit = PageRequest.of(
                 0,
                 Math.max(1, paymentProperties.getExpirationBatchSize()),

@@ -254,7 +254,7 @@ Create these three secrets (type: **Other type of secret**, plaintext):
 | `REDIS_HOST` | `<new ElastiCache endpoint>` |
 | `REDIS_PORT` | `6379` |
 | `SPRING_DATA_REDIS_SSL_ENABLED` | `true` |
-| `CORS_ALLOWED_ORIGINS` | `*` |
+| `CORS_ALLOWED_ORIGINS` | Comma-separated HTTPS frontend origins |
 
 **Secrets** (from Secrets Manager via `valueFrom`):
 

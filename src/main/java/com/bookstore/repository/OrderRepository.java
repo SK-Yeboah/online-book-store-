@@ -1,6 +1,6 @@
 package com.bookstore.repository;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -18,5 +18,5 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     Page<Order> findAllByOrderByCreatedAtDesc(Pageable pageable);
 
-    List<Order> findByStatusAndCreatedAtBefore(Order.OrderStatus status, LocalDateTime cutoff, Pageable pageable);
+    List<Order> findByStatusAndCreatedAtBefore(Order.OrderStatus status, Instant cutoff, Pageable pageable);
 }

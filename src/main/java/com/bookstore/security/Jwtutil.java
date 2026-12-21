@@ -122,6 +122,43 @@ public class Jwtutil {
     
     }
 
+    // Parse and verify the access token once and verify the claims required by
+    // authentication service.
+    public VerifiedAccessToken verifyAccessToken(String token){
+
+       // veify the jwt signature and applicable time constraints
+       Claims claims = parseClaims(token);
+
+       // extract the required claims
+       String username = claims.getSubject();
+       String tokenId = claims.getId();
+       Date expiration = claims.getExpiration();
+       
+       // reject token without a valid subject 
+       if(username == null || username.isBlank()){
+        throw new JwtException("Invalid token: missing subject");
+       }
+
+      
+       // Reject tokens without an expiration.
+        if (expiration == null) {
+            throw new JwtException("Token expiration is required");
+        }
+       // reject token that cannot that can not participate in revocation checks
+       if(tokenId == null || tokenId.isBlank()){
+        throw new JwtException("Invalid token: missing token ID");
+       }
+
+       Instant expiresAt = expiration.toInstant();
+
+       // Accept only tokens whose expiration is in the future.
+        if (!expiresAt.isAfter(Instant.now())) {
+            throw new JwtException("Access token has expired");
+        }
+
+       return new VerifiedAccessToken(username, tokenId, expiresAt);
+    }
+
 
 
 

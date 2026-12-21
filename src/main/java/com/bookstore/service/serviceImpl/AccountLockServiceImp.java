@@ -39,7 +39,7 @@ public class AccountLockServiceImp implements AccountLockService {
             throw new IllegalStateException("security.lockout.max-attempts  must be >= 1");
         }
 
-        if(lockDurationMinutes < 1){
+        if(lockDurationMinutes < 1 ){
             throw new IllegalStateException("security.lockout.duration-minutes must be >= 1");
         }
 

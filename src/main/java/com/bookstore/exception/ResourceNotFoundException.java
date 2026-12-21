@@ -23,6 +23,7 @@ public class ResourceNotFoundException extends BookstoreException {
             case "cartitem", "cart item", "cart_item" -> ErrorCode.CART_ITEM_NOT_FOUND;
             case "order" -> ErrorCode.ORDER_NOT_FOUND;
             case "payment" -> ErrorCode.PAYMENT_NOT_FOUND;
+            case "notification" -> ErrorCode.NOTIFICATION_NOT_FOUND;
             default      -> ErrorCode.BAD_REQUEST;
         };
     }

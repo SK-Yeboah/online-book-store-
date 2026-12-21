@@ -3,6 +3,7 @@ package com.bookstore.service;
 import java.time.Duration;
 import java.time.Instant;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -19,6 +20,7 @@ import com.bookstore.dto.response.JwtResponse;
 import com.bookstore.entity.Cart;
 import com.bookstore.entity.RefreshToken;
 import com.bookstore.entity.User;
+import com.bookstore.event.UserRegisteredEvent;
 import com.bookstore.exception.DuplicateResourceException;
 import com.bookstore.exception.ResourceNotFoundException;
 import com.bookstore.repository.CartRepository;
@@ -44,6 +46,7 @@ public class UserService {
     private final AccountLockService accountLockService;
     private final TokenBlacklist tokenBlacklist;
     private final RefreshTokenService refreshTokenService;
+    private final ApplicationEventPublisher eventPublisher;
 
 
 
@@ -66,6 +69,11 @@ public class UserService {
             User user = new User(username, passwordEncoder.encode(registerRequest.getPassword()), email, User.Role.ROLE_USER);
             User savedUser = userRepository.saveAndFlush(user);
             cartRepository.save(new Cart(savedUser));
+            log.info("Publishing registration event for user {} on thread {}",
+            savedUser.getId(),
+            Thread.currentThread().getName());
+
+            eventPublisher.publishEvent(new UserRegisteredEvent(savedUser.getId()));
             
             log.info("New user registered successfully: {}", username);
             return "User registered successfully";
@@ -81,6 +89,7 @@ public class UserService {
 
     // Login
     public JwtResponse login(LoginRequest request){
+        log.info("Login attempt for username: {}", request.getUsername());
         String username = normalizeUsername(request.getUsername());
 
         // check the lock Before touching the authentication manager - fail fast
@@ -118,6 +127,7 @@ public class UserService {
 
 
     // Refresh
+    @Transactional
     public JwtResponse refresh(String rawRefreshToken){
         RefreshToken current = refreshTokenService.validateRefreshToken(rawRefreshToken);
         RefreshToken rotated = refreshTokenService.rotateRefreshToken(current);

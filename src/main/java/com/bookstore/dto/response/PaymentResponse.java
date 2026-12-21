@@ -1,5 +1,6 @@
 package com.bookstore.dto.response;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 
 import com.bookstore.entity.Payment;
@@ -21,7 +22,7 @@ public class PaymentResponse {
     private String currency;
     private Payment.PaymentStatus status;
     private String provider;
-    private LocalDateTime createdAt;
+    private Instant createdAt;
 
     public static PaymentResponse from(Payment payment) {
         return new PaymentResponse(

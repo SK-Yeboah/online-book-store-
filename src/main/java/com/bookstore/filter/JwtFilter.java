@@ -5,33 +5,39 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import jakarta.servlet.ServletException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+
+import org.springframework.security.authentication.AccountStatusException;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-
-
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
+import org.springframework.lang.NonNull;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-import io.micrometer.common.lang.NonNull;
 import jakarta.servlet.FilterChain;
 
+import com.bookstore.exception.RevokedTokenException;
+import com.bookstore.security.JwtAuthenticationResult;
+import com.bookstore.security.JwtAuthenticationService;
 import com.bookstore.security.Jwtutil;
 import com.bookstore.security.TokenBlacklist;
+import com.bookstore.security.UserPrincipal;
 import com.bookstore.service.UserDetailsService;
 
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class JwtFilter extends OncePerRequestFilter {
 
-    private final Jwtutil jwtutil;
-    private final UserDetailsService  userdetailsService;
-    private final TokenBlacklist tokenBlackList;
-    private static final Logger log = LoggerFactory.getLogger(JwtFilter.class);
-
+ 
+    private final JwtAuthenticationService authenticationService;
+    
     @Override
     protected void doFilterInternal(
         @NonNull HttpServletRequest request, 
@@ -50,37 +56,46 @@ public class JwtFilter extends OncePerRequestFilter {
                 return;
             }
 
-            String username;
+            JwtAuthenticationResult result; 
             try{
-                 username = jwtutil.extractUsername(token);
-            }catch(Exception e){
-                if(log.isDebugEnabled()){
-                    log.debug("JWT parse failed: invalid or expired token");
-                }
-                filterChain.doFilter(request, response);
-                return;
-            }
+                // Delegate authentication to shared service
+                result  = authenticationService.authenticate(token);;
+            }catch(RevokedTokenException ex){
 
-            // check if token is blacklisted 
-            String jti = jwtutil.extractJti(token);
-            if(tokenBlackList.isBlackListed(jti)){
+                SecurityContextHolder.clearContext();
+
                 response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                 response.setContentType("application/json");
                 response.setCharacterEncoding("UTF-8");
                 response.getWriter().write("{\"error\": \"Token has been revoked\"}");
-                return; //Stop - do not process the chain
+                return;
+            }catch(BadCredentialsException | AccountStatusException ex){
+                log.debug("JWT authentication unsuccessful: {}", ex.getMessage());
+                SecurityContextHolder.clearContext();
+                filterChain.doFilter(request, response);
+                return;
             }
 
-            if(username != null && SecurityContextHolder.getContext().getAuthentication() == null){
-                UserDetails userDetails  = userdetailsService.loadUserByUsername(username);
-                if(jwtutil.validateToken(token, userDetails)){
-                    UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
-                    authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                    SecurityContextHolder.getContext().setAuthentication(authentication);
-                }
-            }
+            // Establist the authenticated HTTP identity
+            if(SecurityContextHolder.getContext().getAuthentication() == null){
+                UserPrincipal principal = result.userPrincipal();
 
+                UsernamePasswordAuthenticationToken authentication =
+                new UsernamePasswordAuthenticationToken(
+                        principal,
+                        null,
+                        principal.getAuthorities()
+                );
+                authentication.setDetails(
+                    new WebAuthenticationDetailsSource()
+                    .buildDetails(request));
+                
+                SecurityContext context = SecurityContextHolder.createEmptyContext();
+                context.setAuthentication(authentication);
+                SecurityContextHolder.setContext(context);
+            }
             filterChain.doFilter(request, response);
+
 
         }
     

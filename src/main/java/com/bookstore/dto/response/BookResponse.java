@@ -1,5 +1,6 @@
 package com.bookstore.dto.response;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import com.bookstore.entity.Book;
 import lombok.Builder;
@@ -20,8 +21,8 @@ public class BookResponse {
     private Integer stockQuantity;
     private String description;
     private boolean inStock;
-    private LocalDateTime createdAt;
-    private LocalDateTime updatedAt;
+    private Instant createdAt;
+    private Instant updatedAt;
 
     public static BookResponse from(Book book){
         return BookResponse.builder()

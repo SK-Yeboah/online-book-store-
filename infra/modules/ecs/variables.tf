@@ -102,8 +102,8 @@ variable "payment_webhook_secret" {
 }
 
 variable "cors_allowed_origins" {
-  type    = string
-  default = "*"
+  type        = string
+  description = "Comma-separated HTTPS frontend origins. Wildcards are not allowed."
 }
 
 variable "payment_provider" {

@@ -31,6 +31,38 @@ services:
       timeout: 3s
       retries: 3
 
+  # ── RabbitMQ ──────────────────────────────────────────────
+  rabbitmq:
+    image: rabbitmq:4.4-management
+    container_name: bookstore-rabbitmq
+    hostname: bookstore-rabbitmq
+    restart: unless-stopped
+
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-bookstore}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?RabbitMQ password required}
+
+    ports:
+      # STOMP communication with Spring Boot
+      - "127.0.0.1:${RABBITMQ_STOMP_PORT:-61613}:61613"
+
+      # RabbitMQ management dashboard
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15673}:15672"
+
+    volumes:
+      # Persist RabbitMQ data across container recreation
+      - rabbitmq_data:/var/lib/rabbitmq
+
+      # Enable management and STOMP plugins
+      - ./infra/rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_listener", "61613"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
   # ── Application ────────────────────────────────────────────────────────────
   # Comment out the 'app' service if you prefer to run the app directly with
   # 'mvn spring-boot:run' and only use docker-compose for MySQL + Redis.
@@ -43,6 +75,8 @@ services:
       mysql:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     environment:
       SPRING_PROFILES_ACTIVE: dev
@@ -64,6 +98,12 @@ services:
       SECURITY_RATE_LIMIT_REFILL_PER_MINUTE: ${SECURITY_RATE_LIMIT_REFILL_PER_MINUTE:-60}
       ACTUATOR_PROMETHEUS_PUBLIC: ${ACTUATOR_PROMETHEUS_PUBLIC:-true}
       SECURITY_SWAGGER_PUBLIC: ${SECURITY_SWAGGER_PUBLIC:-true}
+      BOOKSTORE_WEBSOCKET_ENABLED: ${BOOKSTORE_WEBSOCKET_ENABLED:-true}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_STOMP_PORT: 61613
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-bookstore}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?RabbitMQ password required}
+      RABBITMQ_VIRTUAL_HOST: ${RABBITMQ_VIRTUAL_HOST:-/}
     ports:
       - "${SERVER_PORT:-8080}:8080"
     healthcheck:
@@ -116,3 +156,5 @@ volumes:
   mysql_data:
   prometheus_data:
   grafana_data:
+  rabbitmq_data:
+  
