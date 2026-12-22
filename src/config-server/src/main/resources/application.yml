@@ -1,0 +1,20 @@
+server:
+  port: 8888
+
+spring:
+  application:
+    name: config-server
+
+  cloud:
+    config:
+      server:
+        git:
+          uri: file:../..
+          search-paths: config-repo
+          default-label: develop
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

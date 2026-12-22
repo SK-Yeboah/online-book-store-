@@ -43,7 +43,6 @@ public class AuthController {
 
 
     // Register
-
     @Operation(
         summary = "Register a new user", 
         description = "Creates a new ROLE_USER account and an empty cart" +"Return 409 if username or email already exists"
@@ -58,6 +57,7 @@ public class AuthController {
     @SecurityRequirements
     @PostMapping("/register")
     public ResponseEntity<String> register(@Valid @RequestBody RegisterRequest request){
+        //
         log.info("Registration attempt for username: {}", request.getUsername());
         String result = userService.register(request);
         log.info("User registered successfully: {}", request.getUsername());
