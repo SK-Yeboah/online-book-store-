@@ -42,7 +42,8 @@ public class JwtFilter extends OncePerRequestFilter {
     protected void doFilterInternal(
         @NonNull HttpServletRequest request, 
         @NonNull HttpServletResponse response,
-        @NonNull FilterChain filterChain)  throws ServletException, IOException{
+        @NonNull FilterChain filterChain
+    )  throws ServletException, IOException{
             String authHeader = request.getHeader("Authorization");
 
             if(authHeader == null || !authHeader.startsWith("Bearer ")){
@@ -76,7 +77,7 @@ public class JwtFilter extends OncePerRequestFilter {
                 return;
             }
 
-            // Establist the authenticated HTTP identity
+            // Establish the authenticated HTTP identity
             if(SecurityContextHolder.getContext().getAuthentication() == null){
                 UserPrincipal principal = result.userPrincipal();
 
